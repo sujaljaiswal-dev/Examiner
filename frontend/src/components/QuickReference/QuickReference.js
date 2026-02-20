@@ -154,7 +154,7 @@ export default function QuickReference() {
       console.log('Extract response full:', data);
       setQuickRef(data);
       setExtractionSource(data.source || 'ai');
-      
+
       if (data.source === 'cache') {
         console.log('✅ Data loaded from cache (no API call made)');
         alert('📚 Loaded from cache (faster - no API call needed!)');
@@ -222,7 +222,7 @@ export default function QuickReference() {
 
       // Set the extraction source (cache or ai)
       setExtractionSource(data.source);
-      
+
       if (data.source === 'cache') {
         console.log('✅ Data loaded from cache for PDF:', pdfName);
       } else {
@@ -308,13 +308,13 @@ export default function QuickReference() {
       }
       const data = await res.json();
       console.log('Extracted examples:', data.solvedExamples?.length || 0);
-      
+
       if (data.source === 'cache') {
         console.log('✅ Examples loaded from cache');
       } else {
         console.log('🤖 Examples extracted from AI');
       }
-      
+
       setSolvedExamples(data);
     } catch (err) {
       console.error('Extract examples error:', err);

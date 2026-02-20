@@ -260,7 +260,7 @@ uploadRouter.post('/:sessionId/extract-reference', validateSessionId, handleVali
         if (hasQuickRefCache || hasExamplesCache) {
             logger.info(`✅ CACHE HIT: Returning cached extraction for session ${sessionId}`);
             logger.info(`   - QuickReference: ${cachedQuickRef?.formulas?.length || 0} formulas, ${cachedQuickRef?.definitions?.length || 0} definitions, ${cachedQuickRef?.dates?.length || 0} dates, ${cachedQuickRef?.concepts?.length || 0} concepts`);
-            
+
             // Log sample formula to verify workedExample is present
             if (cachedQuickRef?.formulas && cachedQuickRef.formulas.length > 0) {
                 const firstFormula = cachedQuickRef.formulas[0];
@@ -269,9 +269,9 @@ uploadRouter.post('/:sessionId/extract-reference', validateSessionId, handleVali
                     logger.info(`     → workedExample keys: ${Object.keys(firstFormula.workedExample).join(', ')}`);
                 }
             }
-            
+
             logger.info(`   - SolvedExamples: ${cachedExamples?.solvedExamples?.length || 0} examples`);
-            
+
             // Log sample example to verify stepByStepSolution is present
             if (cachedExamples?.solvedExamples && cachedExamples.solvedExamples.length > 0) {
                 const firstExample = cachedExamples.solvedExamples[0];
@@ -280,7 +280,7 @@ uploadRouter.post('/:sessionId/extract-reference', validateSessionId, handleVali
                     logger.info(`     → ${firstExample.stepByStepSolution.length} steps`);
                 }
             }
-            
+
             return res.json({
                 formulas: cachedQuickRef?.formulas || [],
                 definitions: cachedQuickRef?.definitions || [],
@@ -378,7 +378,7 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
                     logger.info(`     → workedExample keys: ${Object.keys(firstRaw.workedExample).join(', ')}`);
                 }
             }
-            
+
             data = {
                 formulas: Array.isArray(parsedQuickRef.formulas) ? parsedQuickRef.formulas.filter(f => {
                     const hasRequired = f.title && f.content && f.workedExample;
@@ -530,7 +530,7 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
         logger.info(`📝 About to save extracted data:`);
         logger.info(`   - Formulas: ${data.formulas.length}, first has workedExample: ${data.formulas[0]?.workedExample ? 'YES' : 'NO'}`);
         logger.info(`   - SolvedExamples: ${data.solvedExamples.length}, first has steps: ${data.solvedExamples[0]?.stepByStepSolution?.length || 0}`);
-        
+
         const saved = await QuickReference.findOneAndUpdate(
             { sessionId: req.params.sessionId },
             {
@@ -596,7 +596,7 @@ uploadRouter.post('/:sessionId/extract-examples', validateSessionId, handleValid
 
         if (cachedExamples && cachedExamples.solvedExamples && cachedExamples.solvedExamples.length > 0) {
             logger.info(`✅ CACHE HIT: Returning cached solved examples for session ${sessionId} (${cachedExamples.solvedExamples.length} examples)`);
-            
+
             // Log sample example to verify stepByStepSolution is present
             if (cachedExamples.solvedExamples.length > 0) {
                 const firstExample = cachedExamples.solvedExamples[0];
@@ -605,7 +605,7 @@ uploadRouter.post('/:sessionId/extract-examples', validateSessionId, handleValid
                     logger.info(`     → ${firstExample.stepByStepSolution.length} steps`);
                 }
             }
-            
+
             return res.json({
                 solvedExamples: cachedExamples.solvedExamples,
                 source: 'cache'
