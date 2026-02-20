@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { uploadRouter } from './routes/upload.js';
 import { aiRouter } from './routes/ai.js';
 import { flashcardsRouter } from './routes/flashcards.js';
+import { timetableRouter } from './routes/timetable.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { connectDB } from './services/database.js';
 import logger from './services/logger.js';
@@ -40,6 +41,7 @@ app.use((req, res, next) => {
 app.use('/api/upload', uploadRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/flashcards', flashcardsRouter);
+app.use('/api/timetable', timetableRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

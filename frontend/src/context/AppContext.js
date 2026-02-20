@@ -49,9 +49,24 @@ export function AppProvider({ children }) {
     }
   });
   const [uploadedDocs, setUploadedDocs] = useState([]);
-  const [flashcards, setFlashcards] = useState([]);
-  const [quickRef, setQuickRef] = useState(null);
+  const [flashcards, setFlashcards] = useState(() => {
+    try {
+      const saved = localStorage.getItem('exam-helper-flashcards');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [quickRef, setQuickRef] = useState(() => {
+    try {
+      const saved = localStorage.getItem('exam-helper-quick-ref');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [examModeData, setExamModeData] = useState(null);
+  const [timetable, setTimetable] = useState(null);
   const [activePage, setActivePage] = useState('dashboard');
   const [isExamMode, setIsExamMode] = useState(false);
   const [examTime, setExamTime] = useState(null);
@@ -70,6 +85,18 @@ export function AppProvider({ children }) {
     const subject = subjects.find(s => s.name === currentSubject);
     setUploadedDocs(subject?.docs || []);
   }, [currentSubject, subjects]);
+
+  // Persist flashcards to localStorage whenever they change
+  React.useEffect(() => {
+    localStorage.setItem('exam-helper-flashcards', JSON.stringify(flashcards));
+  }, [flashcards]);
+
+  // Persist quickRef to localStorage whenever it changes
+  React.useEffect(() => {
+    if (quickRef) {
+      localStorage.setItem('exam-helper-quick-ref', JSON.stringify(quickRef));
+    }
+  }, [quickRef]);
 
   const selectSubject = useCallback((subjectName) => {
     setCurrentSubject(subjectName);
@@ -117,10 +144,28 @@ export function AppProvider({ children }) {
     ));
   }, []);
 
+  // Update subject docs array (syncs with backend after reload)
+  const updateSubjectDocs = useCallback((subjectName, docs) => {
+    setSubjects(prev => prev.map(s =>
+      s.name === subjectName ? { ...s, docs: docs } : s
+    ));
+  }, []);
+
+  // Clear extracted data (flashcards, quickRef, examModeData) when document is deleted
+  const clearExtractionCaches = useCallback(() => {
+    setFlashcards([]);
+    setQuickRef(null);
+    setExamModeData(null);
+    localStorage.removeItem('exam-helper-flashcards');
+    localStorage.removeItem('exam-helper-quick-ref');
+  }, []);
+
   const clearSession = () => {
     localStorage.removeItem('exam-helper-session-id');
     localStorage.removeItem('exam-helper-subjects');
     localStorage.removeItem('exam-helper-current-subject');
+    localStorage.removeItem('exam-helper-flashcards');
+    localStorage.removeItem('exam-helper-quick-ref');
     window.location.reload();
   };
 
@@ -134,6 +179,8 @@ export function AppProvider({ children }) {
       removeSubject,
       addDocToSubject,
       removeDocFromSubject,
+      updateSubjectDocs,
+      clearExtractionCaches,
       theme,
       uploadedDocs,
       setUploadedDocs,
@@ -143,6 +190,8 @@ export function AppProvider({ children }) {
       setQuickRef,
       examModeData,
       setExamModeData,
+      timetable,
+      setTimetable,
       activePage,
       setActivePage,
       isExamMode,

@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { id: 'flashcards', icon: '◫', label: 'Flashcards' },
   { id: 'reference', icon: '⊟', label: 'Quick Reference' },
   { id: 'chatbot', icon: '◉', label: 'AI Tutor' },
+  { id: 'timetable', icon: '📅', label: 'Timetable' },
 ];
 
 export default function Sidebar() {

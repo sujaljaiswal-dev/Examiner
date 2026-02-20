@@ -30,6 +30,10 @@ const flashcardSchema = new mongoose.Schema({
         enum: ['unreviewed', 'needs-review', 'got-it'],
         default: 'unreviewed',
     },
+    sourceDocument: {
+        type: String,  // Track which PDF/document this came from
+        default: null
+    },
     createdAt: {
         type: Date,
         default: Date.now,

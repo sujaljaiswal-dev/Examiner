@@ -73,11 +73,15 @@ export async function extractStructured(prompt, context, useCase = 'default') {
             if (useCase === 'QUICK_REFERENCE') {
                 // Phase 1: QuickReference extraction (formulas, definitions, concepts, dates)
                 maxTokens = 9000;
-                systemPrompt = 'You are an expert extracting formulas, definitions, concepts, dates. Return ONLY compact valid JSON. Create real-life examples for every formula. Be concise but complete. Extract ALL items.';
+                systemPrompt = 'You are an expert extracting formulas, definitions, concepts, dates. Return ONLY compact valid JSON.Extract each and every formula and  Create real-life examples for every formula. Be concise but complete. Extract ALL items.';
             } else if (useCase === 'EXAMPLES_ONLY') {
                 // Phase 2: Solved examples extraction (separate dedicated call)
                 maxTokens = 9000;
                 systemPrompt = 'You are an expert extracting solved examples. Return ONLY valid JSON with no markdown. Extract ALL solved examples from the pdf. Include complete stepByStepSolution for each example - all calculation steps must be included and nothing should be skipped or compressed.';
+            } else if (useCase === 'TIMETABLE') {
+                // Timetable extraction from text/images
+                maxTokens = 8000;
+                systemPrompt = 'You are an expert at parsing exam timetables. Extract ALL exam dates and practical dates from the provided text/image. Return ONLY valid JSON with no markdown, no explanations, no code blocks. The JSON must be parseable immediately.';
             }
 
             logger.info(`⏱️ Max tokens: ${maxTokens}`);

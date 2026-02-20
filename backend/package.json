@@ -13,9 +13,12 @@
         "express-rate-limit": "^7.1.5",
         "express-validator": "^7.0.0",
         "groq-sdk": "^0.3.3",
+        "@google/generative-ai": "^0.3.0",
         "mongoose": "^8.0.0",
         "multer": "^1.4.5-lts.1",
         "pdf-parse": "^1.1.1",
+        "tesseract.js": "^5.0.0",
+        "sharp": "^0.33.0",
         "winston": "^3.11.0",
         "uuid": "^9.0.0"
     },

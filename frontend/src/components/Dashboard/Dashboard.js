@@ -16,7 +16,9 @@ export default function Dashboard() {
     uploadedDocs,
     setUploadedDocs,
     flashcards,
-    setActivePage
+    setActivePage,
+    clearExtractionCaches,
+    updateSubjectDocs
   } = useApp();
 
   const [isDragOver, setIsDragOver] = useState(false);
@@ -38,6 +40,12 @@ export default function Dashboard() {
         // Always update with backend data (even if empty) to clear old stale docs
         const documents = data.documents || [];
         setUploadedDocs(documents);
+
+        // Also update the subject's docs count to keep subject tabs in sync
+        if (documents.length > 0 && currentSubject) {
+          updateSubjectDocs(currentSubject, documents);
+        }
+
         console.log('Synced documents from backend:', documents.length, 'documents');
 
       } catch (err) {
@@ -48,7 +56,7 @@ export default function Dashboard() {
     if (sessionId) {
       syncDocumentsFromBackend();
     }
-  }, [sessionId, setUploadedDocs]);
+  }, [sessionId, setUploadedDocs, currentSubject, updateSubjectDocs]);
 
   // Monitor uploadedDocs changes
   useEffect(() => {
@@ -90,6 +98,10 @@ export default function Dashboard() {
       if (docsRes.ok) {
         const docsData = await docsRes.json();
         setUploadedDocs(docsData.documents || []);
+        // Also update subject's docs to keep tabs in sync
+        if (currentSubject) {
+          updateSubjectDocs(currentSubject, docsData.documents || []);
+        }
         console.log('Refreshed documents after upload:', docsData.documents);
       }
 
@@ -121,7 +133,13 @@ export default function Dashboard() {
         return;
       }
 
-      console.log(`Document deleted from backend: ${docName}`);
+      console.log(`✅ Document deleted from backend: ${docName}`);
+      console.log(`📊 Remaining documents:`, data.remainingDocuments);
+      console.log(`🗑️ Cache cleared:`, data.cacheCleared);
+
+      // Clear all frontend caches
+      clearExtractionCaches();
+      console.log('✅ Frontend caches cleared');
 
       // Reload documents from backend to get fresh list
       const docsRes = await fetch(`/api/upload/${sessionId}`);
@@ -129,9 +147,14 @@ export default function Dashboard() {
         const docsData = await docsRes.json();
         console.log('Fresh documents after deletion:', docsData.documents);
         setUploadedDocs(docsData.documents || []);
+        // Also update subject's docs to keep tabs in sync
+        if (currentSubject) {
+          updateSubjectDocs(currentSubject, docsData.documents || []);
+        }
       }
 
       removeDocFromSubject(currentSubject, docId);
+      alert(`✅ ${docName} deleted successfully. All related data has been removed.`);
       console.log(`Document deleted: ${docName}`);
     } catch (err) {
       alert(`Failed to delete ${docName}: ${err.message}`);

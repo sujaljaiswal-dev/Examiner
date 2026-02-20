@@ -9,50 +9,83 @@ const CATEGORY_LABELS = {
   concepts: { label: 'Concepts', icon: '💡', color: '#ec4899' },
 };
 
-// Helper function to render formatted content with pipe-delimited tables
+// Helper function to render formatted content with pipe-delimited tables and formatted text
 const renderFormattedContent = (text) => {
   if (!text) return null;
 
-  return text.split('\n').map((line, lineIdx) => {
-    // Check if line contains pipe separators (table)
-    if (line.includes('|')) {
-      const cells = line.split('|').map(cell => cell.trim());
-      return (
-        <table key={lineIdx} className="formatted-table">
+  const lines = text.split('\n');
+  const elements = [];
+  let currentTableLines = [];
+
+  const flushTable = () => {
+    if (currentTableLines.length > 0) {
+      elements.push(
+        <table key={`table-${elements.length}`} className="formatted-table">
           <tbody>
-            <tr>
-              {cells.map((cell, cellIdx) => (
-                <td key={cellIdx}>{cell}</td>
-              ))}
-            </tr>
+            {currentTableLines.map((row, rowIdx) => (
+              <tr key={rowIdx}>
+                {row.map((cell, cellIdx) => (
+                  <td key={cellIdx}>{cell}</td>
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       );
+      currentTableLines = [];
     }
+  };
+
+  lines.forEach((line, lineIdx) => {
+    const trimmed = line.trim();
+
+    // Skip empty lines
+    if (!trimmed) {
+      flushTable();
+      elements.push(<div key={`empty-${lineIdx}`} className="content-spacer" />);
+      return;
+    }
+
+    // Check if line contains pipe separators (table row)
+    if (line.includes('|')) {
+      const cells = line.split('|').map(cell => cell.trim()).filter(cell => cell);
+      currentTableLines.push(cells);
+      return;
+    }
+
+    // Flush any pending table
+    flushTable();
 
     // Check if line has bold markers
     if (line.includes('**') || line.includes('__')) {
       const parts = line.split(/(\*\*|__)([^*_]+)(\*\*|__)/g);
-      return (
+      const rendered = [];
+      for (let i = 0; i < parts.length; i++) {
+        if (parts[i] === '**' || parts[i] === '__') continue;
+        if (i > 0 && (parts[i - 1] === '**' || parts[i - 1] === '__')) {
+          rendered.push(<strong key={i}>{parts[i]}</strong>);
+        } else {
+          rendered.push(parts[i]);
+        }
+      }
+      elements.push(
         <div key={lineIdx} className="solution-line">
-          {parts.map((part, partIdx) => {
-            if (part === '**' || part === '__') return null;
-            if (partIdx > 0 && (parts[partIdx - 1] === '**' || parts[partIdx - 1] === '__')) {
-              return <strong key={partIdx}>{part}</strong>;
-            }
-            return part;
-          })}
+          {rendered}
         </div>
       );
+      return;
     }
 
     // Regular text line
-    return (
+    elements.push(
       <div key={lineIdx} className="solution-line">
-        {line}
+        {trimmed}
       </div>
     );
   });
+
+  flushTable();
+  return elements;
 };
 
 export default function QuickReference() {
@@ -153,14 +186,7 @@ export default function QuickReference() {
       const data = await res.json();
       console.log('Extract response full:', data);
       setQuickRef(data);
-      setExtractionSource(data.source || 'ai');
-
-      if (data.source === 'cache') {
-        console.log('✅ Data loaded from cache (no API call made)');
-        alert('📚 Loaded from cache (faster - no API call needed!)');
-      } else {
-        console.log('🤖 Data extracted from AI');
-      }
+      setExtractionSource('ai');
 
       // Save solved examples from the combined extraction
       if (data.solvedExamples && data.solvedExamples.length > 0) {
@@ -222,12 +248,6 @@ export default function QuickReference() {
 
       // Set the extraction source (cache or ai)
       setExtractionSource(data.source);
-
-      if (data.source === 'cache') {
-        console.log('✅ Data loaded from cache for PDF:', pdfName);
-      } else {
-        console.log('🤖 Data extracted from AI for PDF:', pdfName);
-      }
 
       // Format response to match the expected structure
       const formattedData = {
@@ -308,13 +328,6 @@ export default function QuickReference() {
       }
       const data = await res.json();
       console.log('Extracted examples:', data.solvedExamples?.length || 0);
-
-      if (data.source === 'cache') {
-        console.log('✅ Examples loaded from cache');
-      } else {
-        console.log('🤖 Examples extracted from AI');
-      }
-
       setSolvedExamples(data);
     } catch (err) {
       console.error('Extract examples error:', err);
@@ -855,7 +868,7 @@ ${(pinnedItems.length ? pinnedItems : allItems).map((item, i) => `
                                           {step.calculation && (
                                             <div className="step-calculation">
                                               <strong>Calculation:</strong>
-                                              {renderContentWithTables(step.calculation)}
+                                              <div>{renderFormattedContent(step.calculation)}</div>
                                             </div>
                                           )}
                                           {step.result && (

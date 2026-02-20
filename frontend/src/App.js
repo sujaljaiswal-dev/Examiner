@@ -7,6 +7,7 @@ import Flashcards from './components/Flashcards/Flashcards';
 import QuickReference from './components/QuickReference/QuickReference';
 import Chatbot from './components/Chatbot/Chatbot';
 import ExamMode from './components/ExamMode/ExamMode';
+import ExamTimetable from './components/ExamTimetable/ExamTimetable';
 import './styles/global.css';
 import './App.css';
 
@@ -45,6 +46,7 @@ function AppLayout() {
                 {activePage === 'reference' && <QuickReference />}
                 {activePage === 'chatbot' && <Chatbot />}
                 {activePage === 'exammode' && <ExamMode />}
+                {activePage === 'timetable' && <ExamTimetable />}
             </main>
         </div>
     );

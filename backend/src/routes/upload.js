@@ -246,65 +246,18 @@ uploadRouter.delete('/:sessionId', validateSessionId, handleValidationErrors, as
 // Extract quick reference (manual trigger, following flashcard pattern)
 uploadRouter.post('/:sessionId/extract-reference', validateSessionId, handleValidationErrors, async (req, res, next) => {
     try {
-        const sessionId = req.params.sessionId;
-
-        // CHECK CACHE: Return existing extraction if available (either full cache or partial)
-        logger.info(`🔍 Checking cache for extraction - session: ${sessionId}`);
-        const cachedQuickRef = await QuickReference.findOne({ sessionId }).lean();
-        const cachedExamples = await SolvedExamples.findOne({ sessionId }).lean();
-
-        // Return cache if EITHER has data (not both required)
-        const hasQuickRefCache = cachedQuickRef && (cachedQuickRef.formulas?.length > 0 || cachedQuickRef.definitions?.length > 0 || cachedQuickRef.dates?.length > 0 || cachedQuickRef.concepts?.length > 0);
-        const hasExamplesCache = cachedExamples && cachedExamples.solvedExamples?.length > 0;
-
-        if (hasQuickRefCache || hasExamplesCache) {
-            logger.info(`✅ CACHE HIT: Returning cached extraction for session ${sessionId}`);
-            logger.info(`   - QuickReference: ${cachedQuickRef?.formulas?.length || 0} formulas, ${cachedQuickRef?.definitions?.length || 0} definitions, ${cachedQuickRef?.dates?.length || 0} dates, ${cachedQuickRef?.concepts?.length || 0} concepts`);
-
-            // Log sample formula to verify workedExample is present
-            if (cachedQuickRef?.formulas && cachedQuickRef.formulas.length > 0) {
-                const firstFormula = cachedQuickRef.formulas[0];
-                logger.info(`   - Formula sample: ${firstFormula.title}, has workedExample: ${!!firstFormula.workedExample}`);
-                if (firstFormula.workedExample) {
-                    logger.info(`     → workedExample keys: ${Object.keys(firstFormula.workedExample).join(', ')}`);
-                }
-            }
-
-            logger.info(`   - SolvedExamples: ${cachedExamples?.solvedExamples?.length || 0} examples`);
-
-            // Log sample example to verify stepByStepSolution is present
-            if (cachedExamples?.solvedExamples && cachedExamples.solvedExamples.length > 0) {
-                const firstExample = cachedExamples.solvedExamples[0];
-                logger.info(`   - Example sample: ${firstExample.title}, has stepByStepSolution: ${!!firstExample.stepByStepSolution}`);
-                if (firstExample.stepByStepSolution) {
-                    logger.info(`     → ${firstExample.stepByStepSolution.length} steps`);
-                }
-            }
-
-            return res.json({
-                formulas: cachedQuickRef?.formulas || [],
-                definitions: cachedQuickRef?.definitions || [],
-                dates: cachedQuickRef?.dates || [],
-                concepts: cachedQuickRef?.concepts || [],
-                solvedExamples: cachedExamples?.solvedExamples || [],
-                source: 'cache'
-            });
-        }
-
-        logger.info(`⏳ CACHE MISS: Proceeding with AI extraction for session ${sessionId}`);
-
-        const kb = await getKnowledge(sessionId);
+        const kb = await getKnowledge(req.params.sessionId);
         if (!kb) {
-            logger.warn(`No knowledge base found for session ${sessionId}`);
+            logger.warn(`No knowledge base found for session ${req.params.sessionId}`);
             return res.status(404).json({ error: 'No knowledge base found' });
         }
 
         if (!kb.combinedText || kb.combinedText.trim().length === 0) {
-            logger.warn(`Empty combined text for session ${sessionId}`);
+            logger.warn(`Empty combined text for session ${req.params.sessionId}`);
             return res.status(400).json({ error: 'No text content to extract from' });
         }
 
-        logger.info(`Extracting quick reference and solved examples for session ${sessionId}, text length: ${kb.combinedText.length}`);
+        logger.info(`Extracting quick reference and solved examples for session ${req.params.sessionId}, text length: ${kb.combinedText.length}`);
 
         // PHASE 1: Extract formulas, definitions, concepts, dates (focus on QuickReference)
         const quickRefPrompt = `Extract ALL formulas, ALL definitions, ALL key concepts, and ALL important dates from material. 
@@ -369,24 +322,8 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
             }
 
             // Ensure all fields exist and are arrays
-            // First, log the raw parsed data before filtering
-            logger.info(`PHASE 1 raw parsed: ${parsedQuickRef.formulas?.length || 0} formulas (before filtering)`);
-            if (parsedQuickRef.formulas && parsedQuickRef.formulas.length > 0) {
-                const firstRaw = parsedQuickRef.formulas[0];
-                logger.info(`   - First formula has: title=${!!firstRaw.title}, content=${!!firstRaw.content}, workedExample=${!!firstRaw.workedExample}`);
-                if (firstRaw.workedExample) {
-                    logger.info(`     → workedExample keys: ${Object.keys(firstRaw.workedExample).join(', ')}`);
-                }
-            }
-
             data = {
-                formulas: Array.isArray(parsedQuickRef.formulas) ? parsedQuickRef.formulas.filter(f => {
-                    const hasRequired = f.title && f.content && f.workedExample;
-                    if (!hasRequired && f.title) {
-                        logger.warn(`Filtering out formula "${f.title}": title=${!!f.title}, content=${!!f.content}, workedExample=${!!f.workedExample}`);
-                    }
-                    return hasRequired;
-                }) : [],
+                formulas: Array.isArray(parsedQuickRef.formulas) ? parsedQuickRef.formulas.filter(f => f.title && f.content && f.workedExample) : [],
                 definitions: Array.isArray(parsedQuickRef.definitions) ? parsedQuickRef.definitions.filter(f => f.title && f.content) : [],
                 dates: Array.isArray(parsedQuickRef.dates) ? parsedQuickRef.dates.filter(f => f.title && f.content) : [],
                 concepts: Array.isArray(parsedQuickRef.concepts) ? parsedQuickRef.concepts.filter(f => f.title && f.content) : [],
@@ -527,10 +464,6 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
         }
 
         // Save to MongoDB
-        logger.info(`📝 About to save extracted data:`);
-        logger.info(`   - Formulas: ${data.formulas.length}, first has workedExample: ${data.formulas[0]?.workedExample ? 'YES' : 'NO'}`);
-        logger.info(`   - SolvedExamples: ${data.solvedExamples.length}, first has steps: ${data.solvedExamples[0]?.stepByStepSolution?.length || 0}`);
-
         const saved = await QuickReference.findOneAndUpdate(
             { sessionId: req.params.sessionId },
             {
@@ -543,15 +476,11 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
             { upsert: true, new: true }
         );
 
-        logger.info(`✅ Quick reference saved to DB for session ${req.params.sessionId}`);
-        logger.info(`   - Saved formulas: ${saved.formulas?.length || 0}, first has workedExample: ${saved.formulas?.[0]?.workedExample ? 'YES' : 'NO'}`);
-        if (saved.formulas?.[0]?.workedExample) {
-            logger.info(`     → workedExample keys: ${Object.keys(saved.formulas[0].workedExample).join(', ')}`);
-        }
+        logger.info(`Quick reference saved to DB for session ${req.params.sessionId}`);
 
         // Save solved examples to database
         if (data.solvedExamples.length > 0) {
-            const savedExamples = await SolvedExamples.findOneAndUpdate(
+            await SolvedExamples.findOneAndUpdate(
                 { sessionId: req.params.sessionId },
                 {
                     sessionId: req.params.sessionId,
@@ -560,15 +489,7 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
                 },
                 { upsert: true, new: true }
             );
-            logger.info(`✅ Saved ${data.solvedExamples.length} examples to database`);
-            logger.info(`   - First example has ${savedExamples.solvedExamples?.[0]?.stepByStepSolution?.length || 0} steps`);
-            if (savedExamples.solvedExamples?.[0]) {
-                const firstEx = savedExamples.solvedExamples[0];
-                logger.info(`   - Example keys in DB: ${Object.keys(firstEx).join(', ')}`);
-                logger.info(`   - Has stepByStepSolution: ${!!firstEx.stepByStepSolution}`);
-                logger.info(`   - Has givenInformation: ${!!firstEx.givenInformation}`);
-                logger.info(`   - Has explanation: ${!!firstEx.explanation}`);
-            }
+            logger.info(`Saved ${data.solvedExamples.length} examples to database`);
         }
 
         res.json({
@@ -588,44 +509,18 @@ Extract ALL examples - do NOT limit, do NOT skip any:`;
 // Extract solved examples from PDFs
 uploadRouter.post('/:sessionId/extract-examples', validateSessionId, handleValidationErrors, async (req, res, next) => {
     try {
-        const sessionId = req.params.sessionId;
-
-        // CHECK CACHE: Return existing examples if available
-        logger.info(`🔍 Checking cache for solved examples - session: ${sessionId}`);
-        const cachedExamples = await SolvedExamples.findOne({ sessionId }).lean();
-
-        if (cachedExamples && cachedExamples.solvedExamples && cachedExamples.solvedExamples.length > 0) {
-            logger.info(`✅ CACHE HIT: Returning cached solved examples for session ${sessionId} (${cachedExamples.solvedExamples.length} examples)`);
-
-            // Log sample example to verify stepByStepSolution is present
-            if (cachedExamples.solvedExamples.length > 0) {
-                const firstExample = cachedExamples.solvedExamples[0];
-                logger.info(`   - Example sample: ${firstExample.title}, has stepByStepSolution: ${!!firstExample.stepByStepSolution}`);
-                if (firstExample.stepByStepSolution) {
-                    logger.info(`     → ${firstExample.stepByStepSolution.length} steps`);
-                }
-            }
-
-            return res.json({
-                solvedExamples: cachedExamples.solvedExamples,
-                source: 'cache'
-            });
-        }
-
-        logger.info(`⏳ CACHE MISS: Proceeding with AI extraction for session ${sessionId}`);
-
-        const kb = await getKnowledge(sessionId);
+        const kb = await getKnowledge(req.params.sessionId);
         if (!kb) {
-            logger.warn(`No knowledge base found for session ${sessionId}`);
+            logger.warn(`No knowledge base found for session ${req.params.sessionId}`);
             return res.status(404).json({ error: 'No knowledge base found' });
         }
 
         if (!kb.combinedText || kb.combinedText.trim().length === 0) {
-            logger.warn(`Empty combined text for session ${sessionId}`);
+            logger.warn(`Empty combined text for session ${req.params.sessionId}`);
             return res.status(400).json({ error: 'No text content to extract from' });
         }
 
-        logger.info(`Extracting solved examples for session ${sessionId}`);
+        logger.info(`Extracting solved examples for session ${req.params.sessionId}`);
 
         const prompt = `Extract ALL solved examples and worked problems from this material.
 
@@ -706,10 +601,7 @@ Extract ALL examples NOW:`;
             logger.error(`Raw response (first 1000 chars): ${raw.slice(0, 1000)}`);
         }
 
-        res.json({
-            ...data,
-            source: 'ai'
-        });
+        res.json(data);
     } catch (err) {
         logger.error(`Extract examples error: ${err.message}`);
         next(err);
