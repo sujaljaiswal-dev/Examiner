@@ -7,31 +7,37 @@ import logger from './logger.js';
  */
 export async function getKnowledge(sessionId) {
     try {
-        logger.info(`getKnowledge called for session: ${sessionId}`);
+        logger.info(`📂 getKnowledge called for session: ${sessionId}`);
 
         const session = await Session.findOne({ sessionId }).lean();
         if (!session) {
-            logger.warn(`Session not found: ${sessionId}`);
+            logger.warn(`⚠️ Session not found: ${sessionId}`);
             return null;
         }
 
-        logger.info(`Session found: ${sessionId}`);
+        logger.info(`✅ Session found: ${sessionId}`);
 
         const documents = await Document.find({ sessionId }).lean();
-        logger.info(`Found ${documents.length} documents for session ${sessionId}`);
+        logger.info(`📄 Found ${documents.length} documents for session ${sessionId}`);
 
         if (documents.length > 0) {
-            logger.debug(`Document names: ${documents.map(d => d.name).join(', ')}`);
+            logger.info(`📋 Document breakdown:`);
+            documents.forEach((d, idx) => {
+                logger.info(`   ${idx + 1}. ${d.name}: ${d.text?.length || 0} chars, ${d.pages || 0} pages`);
+            });
+        } else {
+            logger.warn(`⚠️ No documents found in session - upload may have failed`);
         }
 
         const combinedText = documents
-            .map(d => {
-                logger.debug(`Document ${d.name}: ${d.text?.length || 0} characters`);
-                return `--- Document: ${d.name} ---\n\n${d.text}`;
-            })
+            .map(d => `--- Document: ${d.name} ---\n\n${d.text}`)
             .join('\n\n');
 
-        logger.info(`Combined text length: ${combinedText.length} characters for session ${sessionId}`);
+        logger.info(`🔗 Combined text: ${combinedText.length} characters from ${documents.length} documents`);
+
+        if (combinedText.length === 0) {
+            logger.warn(`⚠️ Combined text is empty - no content to extract!`);
+        }
 
         return {
             sessionId,
@@ -41,7 +47,7 @@ export async function getKnowledge(sessionId) {
             documentCount: documents.length,
         };
     } catch (err) {
-        logger.error('Error fetching knowledge:', err.message);
+        logger.error('❌ Error fetching knowledge:', err.message);
         logger.error(`Stack: ${err.stack}`);
         return null;
     }

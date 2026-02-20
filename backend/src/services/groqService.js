@@ -39,65 +39,99 @@ export async function chatWithGroq(messages, systemPrompt) {
 }
 
 export async function extractStructured(prompt, context, useCase = 'default') {
-    try {
-        if (!context || typeof context !== 'string' || context.trim().length === 0) {
-            throw new Error('No context provided for extraction. Please ensure PDFs are uploaded and contain extractable text.');
+    let retryCount = 0;
+    const maxRetries = 2;
+
+    while (retryCount <= maxRetries) {
+        try {
+            if (!context || typeof context !== 'string' || context.trim().length === 0) {
+                throw new Error('No context provided for extraction. Please ensure PDFs are uploaded and contain extractable text.');
+            }
+
+            const model = MODELS[useCase.toUpperCase()] || MODELS.DEFAULT;
+            const contextLength = context.length;
+            const maxContextLength = 25000;  // Increased to capture more examples
+            const truncatedContext = context.slice(0, maxContextLength);
+
+            logger.info(`════════════════════════════════════════════════════════════`);
+            logger.info(`🔄 Calling Groq for extraction (attempt ${retryCount + 1}/${maxRetries + 1})`);
+            logger.info(`📊 Context: ${contextLength}/${maxContextLength} chars (${Math.round(contextLength / 1024)}KB)`);
+            logger.info(`🤖 Model: ${model}`);
+            logger.info(`📋 Use Case: ${useCase}`);
+            logger.info(`────────────────────────────────────────────────────────────`);
+
+            const userMessage = `Context from study material:\n${truncatedContext}\n\n${prompt}`;
+
+            logger.debug(`User message length: ${userMessage.length} characters`);
+            logger.debug(`Prompt excerpt: ${prompt.slice(0, 150)}...`);
+            logger.debug(`Context excerpt: ${truncatedContext.slice(0, 200)}...`);
+
+            // Token limits for different extraction phases
+            let maxTokens = 9000;
+            let systemPrompt = 'You are an expert. Respond with ONLY valid JSON, no markdown, no explanation.';
+
+            if (useCase === 'QUICK_REFERENCE') {
+                // Phase 1: QuickReference extraction (formulas, definitions, concepts, dates)
+                maxTokens = 9000;
+                systemPrompt = 'You are an expert extracting formulas, definitions, concepts, dates. Return ONLY compact valid JSON. Create real-life examples for every formula. Be concise but complete. Extract ALL items.';
+            } else if (useCase === 'EXAMPLES_ONLY') {
+                // Phase 2: Solved examples extraction (separate dedicated call)
+                maxTokens = 9000;
+                systemPrompt = 'You are an expert extracting solved examples. Return ONLY valid JSON with no markdown. Extract ALL solved examples from the pdf. Include complete stepByStepSolution for each example - all calculation steps must be included and nothing should be skipped or compressed.';
+            }
+
+            logger.info(`⏱️ Max tokens: ${maxTokens}`);
+
+            const response = await groq.chat.completions.create({
+                model: model,
+                messages: [
+                    {
+                        role: 'system',
+                        content: systemPrompt,
+                    },
+                    {
+                        role: 'user',
+                        content: userMessage,
+                    },
+                ],
+                temperature: 0.3,  // Lower temperature for consistency
+                max_tokens: maxTokens,
+                top_p: 0.95,  // Ensure diverse but consistent responses
+            });
+
+            const content = response.choices[0].message.content;
+
+            if (!content || content.trim().length === 0) {
+                throw new Error('Groq API returned empty response.');
+            }
+
+            // Validate that response contains complete JSON
+            const jsonStart = content.indexOf('{');
+            const jsonEnd = content.lastIndexOf('}');
+
+            if (jsonStart === -1 || jsonEnd === -1 || jsonStart >= jsonEnd) {
+                throw new Error('Response does not contain valid JSON structure.');
+            }
+
+            logger.info(`✅ Groq extraction successful (attempt ${retryCount + 1})`);
+            logger.info(`📦 Response length: ${content.length} chars`);
+            logger.info(`════════════════════════════════════════════════════════════`);
+            return content;
+
+        } catch (err) {
+            retryCount++;
+            logger.warn(`⚠️ Groq extraction attempt ${retryCount}/${maxRetries + 1} failed: ${err.message}`);
+
+            if (retryCount > maxRetries) {
+                logger.error(`❌ Groq API extraction failed after ${maxRetries + 1} attempts`);
+                logger.error(`Final error: ${err.message}`);
+                throw new Error(`Extraction failed after ${maxRetries + 1} attempts: ${err.message}`);
+            }
+
+            // Wait before retrying
+            const waitTime = 1000 * retryCount;
+            logger.warn(`⏳ Waiting ${waitTime}ms before retry...`);
+            await new Promise(resolve => setTimeout(resolve, waitTime));
         }
-
-        const model = MODELS[useCase.toUpperCase()] || MODELS.DEFAULT;
-        const contextLength = context.length;
-        const maxContextLength = 20000;  // Reduced from 40000 to leave more room for output
-        const truncatedContext = context.slice(0, maxContextLength);
-
-        logger.info(`Calling Groq for extraction with context length: ${contextLength}/${maxContextLength}, model: ${model}, useCase: ${useCase}`);
-
-        const userMessage = `Context from study material:\n${truncatedContext}\n\n${prompt}`;
-
-        logger.debug(`User message length: ${userMessage.length} characters`);
-
-        // Token limits for different extraction phases
-        let maxTokens = 7000;
-        let systemPrompt = 'You are an expert. Respond with ONLY valid JSON, no markdown, no explanation.';
-
-        if (useCase === 'QUICK_REFERENCE') {
-            // Phase 1: QuickReference extraction (formulas, definitions, concepts, dates)
-            maxTokens = 7000;
-            systemPrompt = 'You are an expert. Extract formulas, definitions, concepts, dates. Respond with ONLY valid JSON, no markdown. Create real-life worked examples for every formula.';
-        } else if (useCase === 'EXAMPLES_ONLY') {
-            // Phase 2: Solved examples extraction (separate dedicated call with higher limit)
-            maxTokens = 7000;
-            systemPrompt = 'You are an expert. Extract EVERY solved example. Respond with ONLY valid JSON, no markdown. Include complete stepByStepSolution for each - show ALL steps, do NOT skip or compress.';
-        }
-
-        logger.info(`Using max_tokens: ${maxTokens} for useCase: ${useCase}`);
-
-        const response = await groq.chat.completions.create({
-            model: model,
-            messages: [
-                {
-                    role: 'system',
-                    content: systemPrompt,
-                },
-                {
-                    role: 'user',
-                    content: userMessage,
-                },
-            ],
-            temperature: 0.5,
-            max_tokens: maxTokens,
-        });
-
-        const content = response.choices[0].message.content;
-
-        if (!content || content.trim().length === 0) {
-            throw new Error('Groq API returned empty response. The model may have encountered an issue processing the content.');
-        }
-
-        logger.info(`Groq extraction successful, response length: ${content.length}, model: ${model}`);
-        return content;
-    } catch (err) {
-        logger.error(`Groq API extraction error: ${err.message}`);
-        logger.error(`Error details:`, err);
-        throw new Error(`Extraction failed: ${err.message}`);
     }
 }

@@ -260,24 +260,37 @@ uploadRouter.post('/:sessionId/extract-reference', validateSessionId, handleVali
         logger.info(`Extracting quick reference and solved examples for session ${req.params.sessionId}, text length: ${kb.combinedText.length}`);
 
         // PHASE 1: Extract formulas, definitions, concepts, dates (focus on QuickReference)
-        const quickRefPrompt = `Extract ALL formulas, definitions, concepts, dates from material. For formulas, create REAL-LIFE worked examples (not from material). Each formula needs: title, content, variableExplanation, howItWorks, whenToUse, workedExample{problemStatement, givenData, solution, finalAnswer, explanation}.
+        const quickRefPrompt = `Extract ALL formulas, ALL definitions, ALL key concepts, and ALL important dates from material. 
 
-Return ONLY valid JSON:
-{"formulas": [{"title": "name", "content": "formula", "variableExplanation": "vars", "howItWorks": "how", "whenToUse": "when", "workedExample": {"problemStatement": "problem", "givenData": "data", "solution": "steps", "finalAnswer": "answer", "explanation": "why"}, "category": "formula"}], "definitions": [{"title": "term", "content": "def", "category": "definition"}], "dates": [{"title": "event", "content": "date", "category": "date"}], "concepts": [{"title": "concept", "content": "explanation", "category": "concept"}]}
+For EVERY formula: Create a REAL-LIFE worked example (NOT from material, but realistic application). Include: title, content (the formula), variableExplanation, howItWorks, whenToUse, workedExample{problemStatement, givenData, solution with steps, finalAnswer, explanation}.
 
-Extract ALL now:`;
+Return ONLY this valid JSON with NO markdown:
+{
+  "formulas": [{"title": "Formula Name", "content": "formula", "variableExplanation": "vars explained", "howItWorks": "explanation", "whenToUse": "when", "workedExample": {"problemStatement": "example problem", "givenData": "values", "solution": "step by step solution", "finalAnswer": "answer", "explanation": "why"}, "category": "formula"}],
+  "definitions": [{"title": "term", "content": "definition", "category": "definition"}],
+  "dates": [{"title": "event", "content": "date and description", "category": "date"}],
+  "concepts": [{"title": "concept", "content": "explanation", "category": "concept"}]
+}
+
+Extract ALL items - do NOT skip or limit:`;
 
         logger.info(`PHASE 1: Extracting quick reference (formulas, definitions, etc.) with ${kb.combinedText.length} chars`);
         const quickRefRaw = await extractStructured(quickRefPrompt, kb.combinedText, 'QUICK_REFERENCE');
         logger.info(`PHASE 1: QuickRef response received: ${quickRefRaw.slice(0, 300)}...`);
 
         // PHASE 2: Extract solved examples separately (dedicated extraction for completeness)
-        const examplesPrompt = `Extract EVERY solved example, worked problem, and solution from material. For each: title, problemStatement, givenInformation, stepByStepSolution array with {step, description, operation, calculation, result}, finalAnswer, explanation, keyPoints, relatedFormulas, difficulty.
+        const examplesPrompt = `CRITICAL: Extract ABSOLUTELY EVERY single solved example, worked problem, exercise solution, and numerical example from the material. Do NOT skip any. Search through ALL sections: examples, problems, exercises, questions with solutions, case studies, applications.
 
-Return ONLY valid JSON:
-{"solvedExamples": [{"title": "name", "problemStatement": "problem", "givenInformation": "given", "stepByStepSolution": [{"step": 1, "description": "desc", "operation": "op", "calculation": "calc", "result": "result"}], "finalAnswer": "answer", "explanation": "why", "keyPoints": ["point"], "relatedFormulas": ["formula"], "difficulty": "easy"}]}
+For EVERY example found, extract: title, problemStatement (exact problem), givenInformation (all data), stepByStepSolution array where EACH step has {step number, description, operation type, calculation with ALL work shown, result}.
 
-Extract ALL examples:`;
+Return ONLY this valid JSON with NO markdown or extra text:
+{
+  "solvedExamples": [
+    {"title": "Example Name", "problemStatement": "problem text", "givenInformation": "all values", "stepByStepSolution": [{"step": 1, "description": "step desc", "operation": "op", "calculation": "show calculation", "result": "numeric result"}], "finalAnswer": "answer", "explanation": "why", "keyPoints": ["point"], "relatedFormulas": ["formula"], "difficulty": "medium"}
+  ]
+}
+
+Extract ALL examples - do NOT limit, do NOT skip any:`;
 
         logger.info(`PHASE 2: Extracting solved examples with ${kb.combinedText.length} chars`);
         const examplesRaw = await extractStructured(examplesPrompt, kb.combinedText, 'EXAMPLES_ONLY');
@@ -292,7 +305,15 @@ Extract ALL examples:`;
                 logger.info(`PHASE 1: Stripped markdown code blocks`);
             }
 
-            let parsedQuickRef = JSON.parse(cleanedQuickRef);
+            // Extract JSON from response if wrapped in text
+            let jsonStr = cleanedQuickRef;
+            const jsonStartIdx = cleanedQuickRef.indexOf('{');
+            const jsonEndIdx = cleanedQuickRef.lastIndexOf('}');
+            if (jsonStartIdx !== -1 && jsonEndIdx !== -1) {
+                jsonStr = cleanedQuickRef.substring(jsonStartIdx, jsonEndIdx + 1);
+            }
+
+            let parsedQuickRef = JSON.parse(jsonStr);
 
             // If parsed is an array, it's probably wrong format - wrap it
             if (Array.isArray(parsedQuickRef)) {
@@ -318,7 +339,15 @@ Extract ALL examples:`;
                 logger.info(`PHASE 2: Stripped markdown code blocks`);
             }
 
-            let parsedExamples = JSON.parse(cleanedExamples);
+            // Extract JSON from response if wrapped in text
+            let exampleJsonStr = cleanedExamples;
+            const exJsonStartIdx = cleanedExamples.indexOf('{');
+            const exJsonEndIdx = cleanedExamples.lastIndexOf('}');
+            if (exJsonStartIdx !== -1 && exJsonEndIdx !== -1) {
+                exampleJsonStr = cleanedExamples.substring(exJsonStartIdx, exJsonEndIdx + 1);
+            }
+
+            let parsedExamples = JSON.parse(exampleJsonStr);
 
             // If parsed is an array, it's probably wrong format - wrap it
             if (Array.isArray(parsedExamples)) {
