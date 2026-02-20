@@ -153,7 +153,14 @@ export default function QuickReference() {
       const data = await res.json();
       console.log('Extract response full:', data);
       setQuickRef(data);
-      setExtractionSource('ai');
+      setExtractionSource(data.source || 'ai');
+      
+      if (data.source === 'cache') {
+        console.log('✅ Data loaded from cache (no API call made)');
+        alert('📚 Loaded from cache (faster - no API call needed!)');
+      } else {
+        console.log('🤖 Data extracted from AI');
+      }
 
       // Save solved examples from the combined extraction
       if (data.solvedExamples && data.solvedExamples.length > 0) {
@@ -215,6 +222,12 @@ export default function QuickReference() {
 
       // Set the extraction source (cache or ai)
       setExtractionSource(data.source);
+      
+      if (data.source === 'cache') {
+        console.log('✅ Data loaded from cache for PDF:', pdfName);
+      } else {
+        console.log('🤖 Data extracted from AI for PDF:', pdfName);
+      }
 
       // Format response to match the expected structure
       const formattedData = {
@@ -295,6 +308,13 @@ export default function QuickReference() {
       }
       const data = await res.json();
       console.log('Extracted examples:', data.solvedExamples?.length || 0);
+      
+      if (data.source === 'cache') {
+        console.log('✅ Examples loaded from cache');
+      } else {
+        console.log('🤖 Examples extracted from AI');
+      }
+      
       setSolvedExamples(data);
     } catch (err) {
       console.error('Extract examples error:', err);

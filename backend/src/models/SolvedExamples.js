@@ -10,8 +10,19 @@ const solvedExamplesSchema = new mongoose.Schema({
     solvedExamples: [{
         title: String,
         problemStatement: String,
-        solution: String,
+        givenInformation: String,
+        solution: String,  // Legacy field
+        stepByStepSolution: [{
+            step: Number,
+            description: String,
+            operation: String,
+            calculation: String,
+            result: mongoose.Schema.Types.Mixed  // Can be string or number
+        }],
+        dataTable: String,
         finalAnswer: String,
+        explanation: String,
+        keyPoints: [String],
         relatedFormulas: [String],
         relatedConcepts: [String],
         difficulty: {

@@ -11,8 +11,16 @@ const quickReferenceSchema = new mongoose.Schema({
         title: String,
         content: String,
         category: { type: String, default: 'formula' },
+        variableExplanation: String,
         howItWorks: String,
         whenToUse: String,
+        workedExample: {
+            problemStatement: String,
+            givenData: String,
+            solution: String,  // Can be step-by-step text
+            finalAnswer: String,
+            explanation: String
+        },
         realWorldExample: mongoose.Schema.Types.Mixed,
         pdfName: String, // Track which PDF this came from
     }],

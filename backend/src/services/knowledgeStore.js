@@ -42,7 +42,7 @@ export async function getKnowledge(sessionId) {
         return {
             sessionId,
             subject: session.subject,
-            documents: documents.map(d => ({ name: d.name, pages: d.pages, fileSize: d.fileSize, text: d.text })),
+            documents: documents.map(d => ({ _id: d._id, name: d.name, pages: d.pages, fileSize: d.fileSize, text: d.text })),
             combinedText,
             documentCount: documents.length,
         };

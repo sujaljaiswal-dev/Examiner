@@ -16,7 +16,22 @@ const SUBJECT_THEMES = {
 };
 
 export function AppProvider({ children }) {
-  const [sessionId] = useState(() => uuidv4());
+  // Persist sessionId to localStorage so uploads survive page reloads
+  const [sessionId] = useState(() => {
+    try {
+      let savedSessionId = localStorage.getItem('exam-helper-session-id');
+      if (!savedSessionId) {
+        savedSessionId = uuidv4();
+        localStorage.setItem('exam-helper-session-id', savedSessionId);
+      }
+      console.log('Using sessionId:', savedSessionId);
+      return savedSessionId;
+    } catch {
+      const newId = uuidv4();
+      console.log('Failed to read localStorage, using new sessionId:', newId);
+      return newId;
+    }
+  });
   const [subjects, setSubjects] = useState(() => {
     try {
       const saved = localStorage.getItem('exam-helper-subjects');
@@ -102,6 +117,13 @@ export function AppProvider({ children }) {
     ));
   }, []);
 
+  const clearSession = () => {
+    localStorage.removeItem('exam-helper-session-id');
+    localStorage.removeItem('exam-helper-subjects');
+    localStorage.removeItem('exam-helper-current-subject');
+    window.location.reload();
+  };
+
   return (
     <AppContext.Provider value={{
       sessionId,
@@ -128,6 +150,7 @@ export function AppProvider({ children }) {
       examTime,
       setExamTime,
       SUBJECT_THEMES,
+      clearSession,
     }}>
       {children}
     </AppContext.Provider>
